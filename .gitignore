@@ -1,0 +1,14 @@
+node_modules
+.next
+.env.local
+.env*.local
+*.pyc
+__pycache__
+.DS_Store
+
+# Raw datasets: large, and Kaggle's terms generally discourage
+# redistributing their data — download fresh per ml/README.md instead.
+# The trained MODEL file (ml/models/*.joblib) is intentionally NOT
+# ignored — it's small and your deployed API needs it without a
+# training step on every deploy.
+python-service/ml/data/*.csv

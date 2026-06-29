@@ -1,0 +1,8 @@
+{
+  "mae": 1.146,
+  "rmse": 1.631,
+  "r2": 0.9993,
+  "data_source": "real (ml/data/calories.csv)",
+  "n_train_rows": 11999,
+  "n_test_rows": 3000
+}

@@ -1,0 +1,14 @@
+fastapi==0.115.0
+uvicorn[standard]==0.32.0
+pydantic==2.9.2
+
+# ML training pipeline + trained-model serving
+# IMPORTANT: these versions must match whatever environment ran ml/train.py
+# and produced ml/models/calorie_model.joblib. Mismatched scikit-learn/xgboost
+# versions between training and serving can silently change predictions —
+# if you upgrade these, retrain the model afterward (`python ml/train.py`).
+pandas==2.3.3
+numpy==2.3.5
+scikit-learn==1.8.0
+xgboost==3.3.0
+joblib==1.5.3

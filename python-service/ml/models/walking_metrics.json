@@ -1,0 +1,8 @@
+{
+  "method": "leave_one_out_cv",
+  "mae": 7.58,
+  "rmse": 11.26,
+  "r2": 0.9801,
+  "n_rows": 68,
+  "caveat": "Trained on 68 days of ONE person's daily activity totals, not individual walk sessions. Predicts daily calorie burn from steps/moderate-minutes/distance; treat as personalized to that individual, not a general population model."
+}
