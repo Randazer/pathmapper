@@ -146,6 +146,7 @@ function RouteOverlay() {
           <path
             className="route-line"
             d="M 700 850 C 850 780, 810 620, 950 560 C 1080 500, 1040 380, 1180 340 C 1300 305, 1340 220, 1500 150"
+            fill = "none"
             stroke="#F4F1E8"
             strokeWidth="3.5"
             strokeLinecap="round"
