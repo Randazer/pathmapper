@@ -12,3 +12,5 @@ __pycache__
 # ignored — it's small and your deployed API needs it without a
 # training step on every deploy.
 python-service/ml/data/*.csv
+
+.vercel
