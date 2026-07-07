@@ -115,6 +115,7 @@ function RouteOverlay() {
     <>
       <style>{`
         .route-line {
+          fill: none;
           stroke-dasharray: 1400;
           stroke-dashoffset: 1400;
           animation: draw-route 2s ease-out forwards;
@@ -145,7 +146,12 @@ function RouteOverlay() {
           {/* the route itself, drawn on load */}
           <path
             className="route-line"
-            d="M 700 850 C 850 780, 810 620, 950 560 C 1080 500, 1040 380, 1180 340 C 1300 305, 1340 220, 1500 150"
+            d="M 840 95
+     C 890 115, 930 150, 955 205
+     C 985 270, 925 305, 835 300
+     C 735 292, 735 360, 825 385
+     C 925 415, 990 345, 1070 310
+     C 1125 285, 1175 295, 1235 325"
             fill = "none"
             stroke="#F4F1E8"
             strokeWidth="3.5"
@@ -157,13 +163,18 @@ function RouteOverlay() {
           <line x1="1160" y1="345" x2="1180" y2="325" stroke="#F4F1E8" strokeOpacity="0.55" strokeWidth="2" />
 
           {/* waypoints */}
-          <circle cx="700" cy="850" r="7" fill="#F4F1E8" />
-          <circle cx="950" cy="560" r="5" fill="#F4F1E8" fillOpacity="0.9" />
-          <circle cx="1180" cy="340" r="5" fill="#F4F1E8" fillOpacity="0.9" />
-          <circle cx="1500" cy="150" r="8" fill="#E3A23C" stroke="#1B1712" strokeWidth="2" />
+          <circle cx="840" cy="95" r="7" fill="#F4F1E8" />
+          <circle cx="955" cy="205" r="5" fill="#F4F1E8" fillOpacity="0.9" />
+          <circle cx="1070" cy="310" r="5" fill="#F4F1E8" fillOpacity="0.9" />
+          <circle cx="1235" cy="325" r="8" fill="#E3A23C" stroke="#1B1712" strokeWidth="2" />
 
-          <text x="715" y="878" fontSize="20" fill="#F4F1E8" fillOpacity="0.85">Start</text>
-          <text x="1480" y="130" fontSize="20" fill="#F4F1E8" fillOpacity="0.85" textAnchor="end">Finish</text>
+          <text x="855" y="120" fontSize="20" fill="#F4F1E8" fillOpacity="0.85">
+            Start
+          </text>
+
+          <text x="1250" y="315" fontSize="20" fill="#F4F1E8" fillOpacity="0.85">
+            Finish
+          </text>
         </g>
       </svg>
     </>
