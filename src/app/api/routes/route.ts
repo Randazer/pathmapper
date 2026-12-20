@@ -1,74 +1,89 @@
+import { mode as validMode, point } from "@/lib/journal";
 import { NextRequest, NextResponse } from "next/server";
-import { getDirections, getRoundTripRoute } from "@/lib/ors";
+import { getDirections, getLoopRoute, RoutingError } from "@/lib/ors";
 import type { RoutePlanRequest } from "@/types/route";
+import { clientKey, rateLimited } from "@/lib/rate-limit";
 
-// Average speeds used to convert a target *time* into a target *distance*,
-// since the routing engine itself plans by distance, not duration.
-// These are rough defaults — once the ML pace model exists, swap these
-// out for a personalized estimate.
-const DEFAULT_SPEED_KMH: Record<RoutePlanRequest["mode"], number> = {
-  walk: 5,
-  run: 9,
-  cycle: 18,
-};
+// Each loop plan can make up to 7 ORS calls, so cap plans per client to keep
+// one visitor from exhausting the shared key (~40 ORS calls/min on free tier).
+const PLANS_PER_MINUTE = 10;
 
 export async function POST(req: NextRequest) {
-  let body: RoutePlanRequest;
+  let body: RoutePlanRequest & { variant?: number };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
+  if (
+    !body ||
+    !validMode.safeParse(body.mode).success ||
+    !point.safeParse(body.start).success ||
+    !["distance", "time", "location"].includes(body.method) ||
+    (body.method === "location" &&
+      !point.safeParse(body.destination).success) ||
+    (body.method === "distance" &&
+      !(
+        Number.isFinite(body.targetDistanceKm) &&
+        body.targetDistanceKm! >= 0.5 &&
+        body.targetDistanceKm! <= 100
+      )) ||
+    (body.method === "time" &&
+      !(
+        Number.isFinite(body.targetDurationMin) &&
+        body.targetDurationMin! >= 6 &&
+        body.targetDurationMin! <= 330
+      )) ||
+    (body.variant !== undefined &&
+      !(
+        Number.isSafeInteger(body.variant) &&
+        body.variant >= 0 &&
+        body.variant <= 1_000_000
+      ))
+  )
+    return NextResponse.json(
+      { error: "Check your route inputs." },
+      { status: 400 },
+    );
   const { mode, method, start } = body;
 
-  if (!mode || !method || !start) {
+  const wait = rateLimited(clientKey(req, "routes"), PLANS_PER_MINUTE);
+  if (wait)
     return NextResponse.json(
-      { error: "mode, method, and start are required" },
-      { status: 400 }
+      { error: `You're planning very quickly. Try again in ${wait} s.` },
+      { status: 429, headers: { "Retry-After": String(wait) } },
     );
-  }
 
   try {
     if (method === "location") {
-      if (!body.destination) {
-        return NextResponse.json(
-          { error: "destination is required when method is 'location'" },
-          { status: 400 }
-        );
-      }
-      const result = await getDirections(mode, start, body.destination);
+      const result = await getDirections(mode, start, body.destination!);
       return NextResponse.json(result);
     }
 
-    if (method === "distance") {
-      if (!body.targetDistanceKm) {
-        return NextResponse.json(
-          { error: "targetDistanceKm is required when method is 'distance'" },
-          { status: 400 }
-        );
-      }
-      const result = await getRoundTripRoute(mode, start, body.targetDistanceKm);
-      return NextResponse.json(result);
-    }
-
-    if (method === "time") {
-      if (!body.targetDurationMin) {
-        return NextResponse.json(
-          { error: "targetDurationMin is required when method is 'time'" },
-          { status: 400 }
-        );
-      }
-      // Convert target time -> target distance using a rough speed estimate.
-      const speedKmh = DEFAULT_SPEED_KMH[mode];
-      const targetDistanceKm = (body.targetDurationMin / 60) * speedKmh;
-      const result = await getRoundTripRoute(mode, start, targetDistanceKm);
-      return NextResponse.json(result);
-    }
-
-    return NextResponse.json({ error: "Unknown planning method" }, { status: 400 });
+    // Loops: the planner tries several candidate loops and returns the one
+    // closest to the requested distance (or duration, for "time").
+    const result = await getLoopRoute(
+      mode,
+      start,
+      method === "distance"
+        ? { kind: "distance", km: body.targetDistanceKm! }
+        : { kind: "duration", min: body.targetDurationMin! },
+      body.variant ?? 0,
+    );
+    return NextResponse.json(result);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 502 });
+    if (err instanceof RoutingError) {
+      console.error("[api/routes]", err.message);
+      return NextResponse.json(
+        { error: err.userMessage },
+        { status: err.status },
+      );
+    }
+    console.error("[api/routes] unexpected error", err);
+    return NextResponse.json(
+      { error: "No route found. Try a different start or a shorter distance." },
+      { status: 502 },
+    );
   }
 }

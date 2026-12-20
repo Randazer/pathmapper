@@ -1,68 +1,51 @@
-import { NextRequest, NextResponse } from "next/server";
 import webpush from "web-push";
 import { query } from "@/lib/db";
-
-interface PushSubRow {
-  endpoint: string;
-  p256dh_key: string;
-  auth_key: string;
-}
-
-function configureWebPush() {
-  const publicKey = process.env.VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY;
-  if (!publicKey || !privateKey) {
-    throw new Error("VAPID keys are not configured");
-  }
-  webpush.setVapidDetails("mailto:you@example.com", publicKey, privateKey);
-}
-
-/**
- * Sends a notification to every subscribed device. In production, you'd
- * call this from a scheduled job (e.g. Vercel Cron) a set number of
- * minutes after an activity starts, rather than from a manual endpoint —
- * this route is here as the reusable "send" building block either way.
- */
-export async function POST(req: NextRequest) {
-  let body: { title?: string; message?: string };
-  try {
-    body = await req.json();
-  } catch {
-    body = {};
-  }
-
-  try {
-    configureWebPush();
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "VAPID not configured" },
-      { status: 500 }
-    );
-  }
-
-  const subscriptions = await query<PushSubRow>(
-    "SELECT endpoint, p256dh_key, auth_key FROM push_subscriptions"
-  );
-
-  const payload = JSON.stringify({
-    title: body.title ?? "Hydration check",
-    body: body.message ?? "Time for a water break! 💧",
-  });
-
+export async function GET(req: Request) {
+  const { CRON_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_CONTACT } =
+    process.env;
+  if (
+    !CRON_SECRET ||
+    req.headers.get("authorization") !== "Bearer " + CRON_SECRET
+  )
+    return new Response(null, { status: 401 });
+  if (!VAPID_CONTACT || !VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY)
+    return new Response(null, { status: 503 });
+  webpush.setVapidDetails(VAPID_CONTACT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+  await query("DELETE FROM push_subscriptions WHERE expires_at<=now()");
+  const due = await query<{
+    id: string;
+    endpoint: string;
+    p256dh_key: string;
+    auth_key: string;
+  }>(`UPDATE push_subscriptions SET next_due=next_due+interval '30 min' * (1+floor(extract(epoch from (now()-next_due))/1800))
+WHERE id IN (SELECT id FROM push_subscriptions WHERE next_due<=now() AND expires_at>now() ORDER BY next_due LIMIT 100 FOR UPDATE SKIP LOCKED)
+RETURNING id,endpoint,p256dh_key,auth_key`);
   const results = await Promise.allSettled(
-    subscriptions.map((sub) =>
-      webpush.sendNotification(
-        {
-          endpoint: sub.endpoint,
-          keys: { p256dh: sub.p256dh_key, auth: sub.auth_key },
-        },
-        payload
-      )
-    )
+    due.map(async (s) => {
+      try {
+        await webpush.sendNotification(
+          {
+            endpoint: s.endpoint,
+            keys: { auth: s.auth_key, p256dh: s.p256dh_key },
+          },
+          JSON.stringify({
+            title: "PathMapper",
+            body: "Time for a water break?",
+          }),
+          { TTL: 300, timeout: 8000 },
+        );
+      } catch (e) {
+        if (
+          e instanceof webpush.WebPushError &&
+          [404, 410].includes(e.statusCode)
+        )
+          await query("DELETE FROM push_subscriptions WHERE id=$1", [s.id]);
+        throw e;
+      }
+    }),
   );
-
-  const sent = results.filter((r) => r.status === "fulfilled").length;
-  const failed = results.length - sent;
-
-  return NextResponse.json({ sent, failed, total: results.length });
+  return Response.json({
+    due: due.length,
+    sent: results.filter((x) => x.status === "fulfilled").length,
+  });
 }

@@ -1,22 +1,28 @@
 "use client";
 
 import { useState } from "react";
-import type { ActivityMode, PaceRecommendation, PaceRequest } from "@/types/route";
+import type {
+  ActivityMode,
+  PaceRecommendation,
+  PaceRequest,
+} from "@/types/route";
 
 interface PaceRecommendationPanelProps {
+  initialWeight: number;
   mode: ActivityMode;
   distanceKm: number;
   elevationGainM: number;
 }
 
 export default function PaceRecommendationPanel({
+  initialWeight,
   mode,
   distanceKm,
   elevationGainM,
 }: PaceRecommendationPanelProps) {
   const [showBiometrics, setShowBiometrics] = useState(false);
   const [showPedometer, setShowPedometer] = useState(false);
-  const [weightKg, setWeightKg] = useState(70);
+  const [weightKg, setWeightKg] = useState(initialWeight);
   const [age, setAge] = useState(28);
   const [heightCm, setHeightCm] = useState(175);
   const [gender, setGender] = useState<"male" | "female">("male");
@@ -56,7 +62,8 @@ export default function PaceRecommendationPanel({
         body: JSON.stringify(req),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed to get recommendation");
+      if (!res.ok)
+        throw new Error(data.error ?? "Failed to get recommendation");
       setResult(data as PaceRecommendation);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
@@ -106,8 +113,8 @@ export default function PaceRecommendationPanel({
       {showBiometrics && (
         <div className="mt-3 space-y-2 border-t border-gray-100 pt-3">
           <p className="text-xs text-gray-500">
-            Adding these lets us use a trained ML model (instead of a
-            generic table) for a more accurate calorie estimate.
+            Adding these lets us use a trained ML model (instead of a generic
+            table) for a more accurate calorie estimate.
           </p>
           <div className="grid grid-cols-2 gap-2">
             <label>
@@ -226,7 +233,7 @@ export default function PaceRecommendationPanel({
             {result.modelUsed === "trained_xgboost"
               ? "Trained ML model (general)"
               : result.modelUsed === "trained_walking_personal"
-                ? "Trained on your pedometer history"
+                ? "Single-person walking model"
                 : "Formula-based estimate"}
           </p>
         </div>

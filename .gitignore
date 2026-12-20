@@ -14,3 +14,10 @@ __pycache__
 python-service/ml/data/*.csv
 
 .vercel
+
+python-service/venv/
+.venv/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.env

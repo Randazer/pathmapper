@@ -1,64 +1,97 @@
 "use client";
-
-import { MapContainer, TileLayer, Polyline, Marker, Popup } from "react-leaflet";
-import L from "leaflet";
+import {
+  MapContainer,
+  TileLayer,
+  Polyline,
+  CircleMarker,
+  useMapEvents,
+} from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import type { RoutePlanResult } from "@/types/route";
-
-// Leaflet's default marker icons reference image files in a way that breaks
-// under most bundlers (including Next.js's). This re-points them at the CDN
-// copies so markers render instead of showing as broken images.
-delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-});
-
-interface RouteMapProps {
-  route: RoutePlanResult | null;
-  /** Fallback center when there's no route yet (defaults to a neutral world view) */
-  fallbackCenter?: [number, number];
+import { useEffect, useState } from "react";
+import type { Coordinates as Point } from "@/types/route";
+type Props = {
+  points: Point[];
+  pick: (p: Point) => void;
+  focus: Point[];
+  track: Point[];
+};
+function View({ focus, pick }: Pick<Props, "focus" | "pick">) {
+  const map = useMapEvents({
+    click: (e) => {
+      const { lat, lng } = e.latlng.wrap();
+      pick({ lat, lng });
+    },
+  });
+  useEffect(() => {
+    if (focus.length)
+      map.fitBounds(
+        focus.map((p) => [p.lat, p.lng] as [number, number]),
+        { padding: [52, 52], maxZoom: 16 },
+      );
+  }, [focus, map]);
+  useEffect(() => {
+    const obs = new ResizeObserver(() => map.invalidateSize());
+    obs.observe(map.getContainer());
+    return () => obs.disconnect();
+  }, [map]);
+  return null;
 }
-
-export default function RouteMap({
-  route,
-  fallbackCenter = [51.0447, -114.0719], // Calgary, as a sensible default
-}: RouteMapProps) {
-  const center: [number, number] = route
-    ? [route.waypoints[0].lat, route.waypoints[0].lng]
-    : fallbackCenter;
-
-  const positions: [number, number][] = route
-    ? route.waypoints.map((w) => [w.lat, w.lng])
-    : [];
-
+export default function RouteMap(props: Props) {
+  const { points, track } = props;
+  const [failed, setFailed] = useState(false);
   return (
-    <MapContainer
-      center={center}
-      zoom={route ? 14 : 12}
-      scrollWheelZoom
-      style={{ height: "100%", width: "100%", minHeight: "400px" }}
-    >
-      <TileLayer
-        // OpenStreetMap's standard tile server — free, no API key needed,
-        // but please respect their usage policy for anything beyond light dev use:
-        // https://operations.osmfoundation.org/policies/tiles/
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
-
-      {route && positions.length > 0 && (
-        <>
-          <Polyline positions={positions} color="#2563eb" weight={4} />
-          <Marker position={positions[0]}>
-            <Popup>Start</Popup>
-          </Marker>
-          <Marker position={positions[positions.length - 1]}>
-            <Popup>End</Popup>
-          </Marker>
-        </>
+    <>
+      <MapContainer
+        center={[53.534, -113.507]}
+        zoom={14}
+        style={{ height: "100%", width: "100%" }}
+        doubleClickZoom={false}
+      >
+        <TileLayer
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          eventHandlers={{
+            tileerror: () => setFailed(true),
+            tileload: () => setFailed(false),
+          }}
+        />
+        <View {...props} />
+        <Polyline positions={points} color="white" weight={10} />
+        <Polyline positions={points} color="#006954" weight={6} />
+        {points.length > 0 && (
+          <>
+            <CircleMarker
+              center={points[points.length - 1]}
+              radius={8}
+              fillColor="#f29124"
+              color="#fff"
+              fillOpacity={1}
+            />
+            <CircleMarker
+              center={points[0]}
+              radius={9}
+              color="white"
+              fillColor="#006954"
+              fillOpacity={1}
+            />
+          </>
+        )}
+        <Polyline positions={track} color="#3854e8" weight={4} />
+        {track.length > 0 && (
+          <CircleMarker
+            center={track[track.length - 1]}
+            radius={8}
+            color="white"
+            fillColor="#3854e8"
+            fillOpacity={1}
+          />
+        )}
+      </MapContainer>
+      {failed && (
+        <span className="tile-error">
+          Map tiles unavailable. Check your connection.
+        </span>
       )}
-    </MapContainer>
+    </>
   );
 }

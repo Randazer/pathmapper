@@ -56,3 +56,14 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 CREATE INDEX IF NOT EXISTS idx_routes_user_id ON routes(user_id);
 CREATE INDEX IF NOT EXISTS idx_activities_user_id ON activities(user_id);
 CREATE INDEX IF NOT EXISTS idx_activities_started_at ON activities(started_at);
+
+-- One private document per Google subject. Compare revisions to avoid lost writes.
+CREATE TABLE IF NOT EXISTS pm_journal (
+ subject TEXT PRIMARY KEY,
+ revision INTEGER NOT NULL,
+ content JSONB NOT NULL,
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS next_due TIMESTAMPTZ;
+ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS pm_due ON push_subscriptions(next_due);

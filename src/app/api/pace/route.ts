@@ -48,35 +48,50 @@ function toCamelCase(res: PythonPaceResponse) {
 // out of client-side code and gives you one place to add auth/caching later.
 export async function POST(req: NextRequest) {
   const serviceUrl = process.env.PYTHON_SERVICE_URL;
-  if (!serviceUrl) {
+  const body: PaceRequest = await req.json().catch(() => null);
+  if (
+    !body ||
+    !["walk", "run", "cycle"].includes(body.mode) ||
+    !Number.isFinite(body.weightKg) ||
+    body.weightKg < 20 ||
+    body.weightKg > 400 ||
+    !Number.isFinite(body.distanceKm) ||
+    body.distanceKm <= 0
+  )
     return NextResponse.json(
-      { error: "PYTHON_SERVICE_URL is not configured" },
-      { status: 500 }
+      { error: "Check weight and distance." },
+      { status: 400 },
     );
+  function fallback() {
+    const speed = { walk: 5, run: 9, cycle: 18 }[body.mode];
+    const met = { walk: 3.5, run: 9, cycle: 6.8 }[body.mode];
+    const hours = body.distanceKm / speed;
+    return NextResponse.json({
+      mode: body.mode,
+      recommendedPaceMinPerKm: 60 / speed,
+      estimatedDurationMin: hours * 60,
+      estimatedCaloriesBurned: Math.round(met * body.weightKg * hours),
+      reasoning:
+        "Rough flat-ground estimate at " +
+        speed +
+        " km/h. ML service unavailable. Extra inputs excluded.",
+      modelUsed: "formula_met_table",
+    });
   }
-
-  let body: PaceRequest;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
-
+  if (!serviceUrl) return fallback();
   try {
     const res = await fetch(`${serviceUrl}/pace`, {
       method: "POST",
+      signal: AbortSignal.timeout(20000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(toSnakeCase(body)),
     });
     const data = await res.json();
     if (!res.ok) {
-      return NextResponse.json(data, { status: res.status });
+      return fallback();
     }
     return NextResponse.json(toCamelCase(data as PythonPaceResponse));
   } catch {
-    return NextResponse.json(
-      { error: "Could not reach the pace prediction service" },
-      { status: 502 }
-    );
+    return fallback();
   }
 }

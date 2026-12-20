@@ -32,7 +32,6 @@ or as a Vercel Python serverless function (see vercel.json notes below).
 """
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from pace_model import recommend_pace, ActivityMode
 from trained_model import (
@@ -44,14 +43,6 @@ from trained_model import (
 
 app = FastAPI(title="PathMapper Pace Service")
 
-# Allow your Next.js app (running on a different origin during local dev,
-# and on a different deployment in production) to call this API.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # tighten this to your actual domain before going live
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 
 class PaceRequest(BaseModel):
